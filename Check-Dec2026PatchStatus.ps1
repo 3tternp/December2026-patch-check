@@ -71,7 +71,7 @@ param(
 # through Invoke-Command on a remote host. Everything in it only reads.
 # ----------------------------------------------------------------------------
 $CheckBlock = {
-    param([bool]$DoOnlineScan)
+    param([bool]$DoOnlineScan, [string]$SelectedKey = '')
 
     $ErrorActionPreference = 'SilentlyContinue'
 
@@ -173,7 +173,16 @@ $CheckBlock = {
     $exchange = [bool](Get-Service -Name 'MSExchangeServiceHost')
 
     # ---- OS status ---------------------------------------------------------
-    $key        = "$build-$role"
+    # The GUI can pass the OS the user picked. 'Auto' or empty = use detected.
+    $detectedKey = "$build-$role"
+    $key         = $detectedKey
+    $keyBuild    = $build
+    $osMismatch  = $false
+    if ($SelectedKey -and $SelectedKey -ne 'Auto') {
+        if ($SelectedKey -like 'U-*') { $keyBuild = $SelectedKey.Substring(2); $key = $SelectedKey }
+        else { $key = $SelectedKey; $keyBuild = $SelectedKey.Split('-')[0] }
+        $osMismatch = ($keyBuild -ne $build) -or (($key -notlike 'U-*') -and ($key -ne $detectedKey))
+    }
     $osExpected = ''
     $osStatus   = 'Unknown'
     $osDetail   = ''
@@ -181,9 +190,13 @@ $CheckBlock = {
 
     if ($OsBaseline.ContainsKey($key)) {
         $b = $OsBaseline[$key]
-        $osExpected = "$($b.KB) (build $build.$($b.MinUBR))"
+        $osExpected = "$($b.KB) (build $keyBuild.$($b.MinUBR))"
         $kbFound = $installed -contains $b.KB
-        if ($ubr -ge $b.MinUBR) {
+        if ($osMismatch) {
+            # Build numbers cannot be compared across versions: judge on the KB only.
+            if ($kbFound) { $osStatus = 'Patched'; $osDetail = "$($b.KB) found (selected OS does not match this machine)" }
+            else          { $osStatus = 'Missing'; $osDetail = "$($b.KB) not found (selected OS does not match this machine)" }
+        } elseif ($ubr -ge $b.MinUBR) {
             $osStatus = 'Patched'
             $osDetail = "Build $fullBuild is at or above $build.$($b.MinUBR)"
         } elseif ($kbFound -and $rebootPending) {
@@ -197,9 +210,9 @@ $CheckBlock = {
             $osDetail = "Install $($b.KB); build $fullBuild is below $build.$($b.MinUBR)"
             if ($build -eq '19045') { $osDetail += '. Windows 10 22H2 gets this only with ESU enrolment' }
         }
-    } elseif ($Unsupported.ContainsKey($build)) {
+    } elseif ($Unsupported.ContainsKey($keyBuild)) {
         $osStatus = 'Unsupported'
-        $osDetail = $Unsupported[$build] + '. Upgrade or isolate this host'
+        $osDetail = $Unsupported[$keyBuild] + '. Upgrade or isolate this host'
     } else {
         $osDetail = "Build $fullBuild ($role) is not in the December 2026 baseline"
     }
@@ -209,8 +222,8 @@ $CheckBlock = {
     $netStatus   = 'Unknown'
     if ($osStatus -eq 'Unsupported') {
         $netStatus = 'Unsupported'
-    } elseif ($DotNetBaseline.ContainsKey($build) -and $dotNetLine) {
-        $map = $DotNetBaseline[$build]
+    } elseif ($DotNetBaseline.ContainsKey($keyBuild) -and $dotNetLine) {
+        $map = $DotNetBaseline[$keyBuild]
         $netKb = $map[$dotNetLine]
         if ($netKb) {
             $netExpected = $netKb
@@ -243,6 +256,7 @@ $CheckBlock = {
                else                                                           { 'Unknown' }
 
     $notes = @()
+    if ($osMismatch)   { $notes += "Selected OS does not match this machine (detected $caption, build $fullBuild). Pick 'Auto-detect' for an exact result" }
     if ($aspnet)       { $notes += 'IIS with ASP.NET present: CVE-2026-142748 (NemesIIS) applies, patch .NET first' }
     elseif ($iis)      { $notes += 'IIS present' }
     if ($exchange)     { $notes += 'Exchange Server present: CVE-2026-145693, verify M2 mitigation (see advisory 3.2)' }
@@ -256,6 +270,7 @@ $CheckBlock = {
         OS               = $productName
         Version          = $display
         Role             = $role
+        SelectedOS       = $(if ($SelectedKey -and $SelectedKey -ne 'Auto') { $key } else { 'Auto-detect' })
         Build            = $fullBuild
         OSUpdateExpected = $osExpected
         OSUpdateStatus   = $osStatus
@@ -286,7 +301,7 @@ if ($ComputerName) {
             $results += ($r | Select-Object * -ExcludeProperty PSComputerName, RunspaceId, PSShowComputerName)
         } catch {
             $results += [PSCustomObject]@{
-                ComputerName = $c; Status = 'Unknown'; MissingKBs = ''; OS = ''; Version = ''; Role = ''
+                ComputerName = $c; Status = 'Unknown'; MissingKBs = ''; OS = ''; Version = ''; Role = ''; SelectedOS = 'Auto-detect'
                 Build = ''; OSUpdateExpected = ''; OSUpdateStatus = 'Unknown'; OSDetail = "Could not connect: $($_.Exception.Message)"
                 DotNetVersion = ''; DotNetExpected = ''; DotNetStatus = 'Unknown'; RebootPending = ''
                 IIS_ASPNET = ''; ExchangeServer = ''; PendingUpdates = ''; Notes = 'Remote check failed'
