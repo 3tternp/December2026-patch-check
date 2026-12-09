@@ -1,6 +1,5 @@
 # 🛡️ December 2026 Patch Tuesday: Patch Status Checker
 
-Goes with: **Critical Security Advisory | Microsoft December 2026 Patch Tuesday** (Vairav / TekSalah)
 
 > 🔒 **Read-only.** These tools install, download, change and remove nothing. They need no extra modules and run on Windows PowerShell 5.1 (built into Windows 10/11 and Server 2016+) or PowerShell 7.
 
@@ -30,6 +29,7 @@ Keep the files together in one folder.
 5. 💾 Optional: **Save CSV**, **Save HTML report** or **Copy result** to send to your IT team.
 
 > ℹ️ If you pick a version that doesn't match the computer, the checker warns you and judges only by the KB numbers, because build numbers can't be compared across versions. Auto-detect gives the exact result.
+<img width="1052" height="837" alt="image" src="https://github.com/user-attachments/assets/ec3c166c-a5bc-4461-bd33-3dd9a8328212" />
 
 > ⚠️ If Windows says the file is blocked (downloaded from email or the web): right-click the `.ps1` and `.bat` files, choose **Properties**, tick **Unblock**, and click OK.
 
@@ -83,6 +83,7 @@ The checker also flags:
 - 🌐 **IIS with ASP.NET present:** CVE-2026-142748 (NemesIIS) applies. Patch .NET Framework on these servers first.
 - 📧 **Exchange Server present:** CVE-2026-145693. The checker can't test the M2 mitigation; follow section 3.2 of the advisory.
 - 🔄 **Restart pending:** restart to finish installing updates.
+<img width="1911" height="791" alt="image" src="https://github.com/user-attachments/assets/00dcac32-93a1-46f7-93d8-5811bf4c4d29" />
 
 ---
 
